@@ -1,0 +1,42 @@
+name: Build browser bundles
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+      - name: Check bundled jQuery
+        shell: bash
+        run: |
+          expected=$(node -p "require('./node_modules/jquery/package.json').version")
+          for bundle in dist/*.js; do
+            files=("$bundle")
+            if [[ -f "$bundle.LICENSE.txt" ]]; then
+              files+=("$bundle.LICENSE.txt")
+            fi
+            versions=$(grep -hEo 'jQuery( JavaScript Library)? v[0-9]+\.[0-9]+\.[0-9]+' "${files[@]}" || true)
+            if [[ "$versions" != "jQuery JavaScript Library v$expected" && "$versions" != "jQuery v$expected" ]]; then
+              printf 'Expected one jQuery %s copy in %s, found:\n%s\n' "$expected" "$bundle" "$versions" >&2
+              exit 1
+            fi
+          done
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: browser-bundles
+          path: dist/
+          if-no-files-found: error
