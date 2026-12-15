@@ -17,21 +17,36 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run build
+      - run: npm run --silent build -- --json --display-modules > "$RUNNER_TEMP/webpack-stats.json"
         env:
           NODE_OPTIONS: --openssl-legacy-provider
       - name: Check bundled jQuery
         shell: bash
         run: |
+          node - "$RUNNER_TEMP/webpack-stats.json" <<'NODE'
+          const stats = require(process.argv[2]);
+          function jqueryModules(modules = []) {
+            return modules.flatMap(module => [
+              ...(module.name?.endsWith('/node_modules/jquery/dist/jquery.js') ? [module.name] : []),
+              ...jqueryModules(module.modules)
+            ]);
+          }
+          for (const build of stats.children?.length ? stats.children : [stats]) {
+            const modules = jqueryModules(build.modules);
+            if (modules.length !== 1) {
+              throw new Error(`Expected one jQuery module in ${build.assets.map(asset => asset.name).join(', ')}, found ${modules.length}`);
+            }
+          }
+          NODE
           expected=$(node -p "require('./node_modules/jquery/package.json').version")
           for bundle in dist/*.js; do
             files=("$bundle")
             if [[ -f "$bundle.LICENSE.txt" ]]; then
               files+=("$bundle.LICENSE.txt")
             fi
-            versions=$(grep -hEo 'jQuery( JavaScript Library)? v[0-9]+\.[0-9]+\.[0-9]+' "${files[@]}" || true)
-            if [[ "$versions" != "jQuery JavaScript Library v$expected" && "$versions" != "jQuery v$expected" ]]; then
-              printf 'Expected one jQuery %s copy in %s, found:\n%s\n' "$expected" "$bundle" "$versions" >&2
+            versions=$(grep -hEo 'jQuery( JavaScript Library)? v[0-9]+\.[0-9]+\.[0-9]+' "${files[@]}" | sed 's/.* v//' | sort -u)
+            if [[ "$versions" != "$expected" ]]; then
+              printf 'Expected jQuery %s in %s, found:\n%s\n' "$expected" "$bundle" "$versions" >&2
               exit 1
             fi
           done
