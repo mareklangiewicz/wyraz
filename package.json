@@ -5,7 +5,7 @@
   "main": "dist/wyraz.js",
   "scripts": {
     "build": "webpack",
-    "start": "webpack-dev-server --entry ./src/wyraz.js --output-filename ./dist/wyraz.js --open-page ./wyraz.html"
+    "start": "webpack serve"
   },
   "repository": {
     "type": "git",
@@ -32,14 +32,13 @@
   "homepage": "https://github.com/mareklangiewicz/wyraz#readme",
   "dependencies": {
     "jquery": "4.1.0",
-    "noh.js": "git+https://github.com/mareklangiewicz/noh.git#f0cf863922b400873c8e625e679591d2fa014f3e"
+    "noh.js": "git+https://github.com/mareklangiewicz/noh.git#8d139c2f434207a1cb9a0030c6efa39f02fdd337"
   },
   "devDependencies": {
-    "ajv": "^6.9.1",
-    "css-loader": "^2.1.0",
-    "style-loader": "^0.23.1",
-    "webpack": "^4.29.3",
-    "webpack-cli": "^3.2.3",
-    "webpack-dev-server": "^3.1.14"
+    "css-loader": "^7.1.5",
+    "style-loader": "^4.0.0",
+    "webpack": "^5.113.0",
+    "webpack-cli": "^7.3.3",
+    "webpack-dev-server": "^6.3.0"
   }
 }

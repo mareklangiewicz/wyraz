@@ -17,27 +17,10 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts
-      - run: npm run --silent build -- --json --display-modules > "$RUNNER_TEMP/webpack-stats.json"
-        env:
-          NODE_OPTIONS: --openssl-legacy-provider
+      - run: npm run build -- --env verifyBundles
       - name: Check bundled jQuery
         shell: bash
         run: |
-          node - "$RUNNER_TEMP/webpack-stats.json" <<'NODE'
-          const stats = require(process.argv[2]);
-          function jqueryModules(modules = []) {
-            return modules.flatMap(module => [
-              ...(module.name?.endsWith('/node_modules/jquery/dist/jquery.js') ? [module.name] : []),
-              ...jqueryModules(module.modules)
-            ]);
-          }
-          for (const build of stats.children?.length ? stats.children : [stats]) {
-            const modules = jqueryModules(build.modules);
-            if (modules.length !== 1) {
-              throw new Error(`Expected one jQuery module in ${build.assets.map(asset => asset.name).join(', ')}, found ${modules.length}`);
-            }
-          }
-          NODE
           expected=$(node -p "require('./node_modules/jquery/package.json').version")
           for bundle in dist/*.js; do
             files=("$bundle")
@@ -50,6 +33,29 @@ jobs:
               exit 1
             fi
           done
+      - name: Check the development server
+        shell: bash
+        run: |
+          check_server() (
+            script=$1
+            bundle=$2
+            port=$3
+            setsid npm run "$script" -- --no-open --port "$port" > "$RUNNER_TEMP/dev-server.log" 2>&1 &
+            server=$!
+            trap 'kill -- "-$server" 2>/dev/null || true' EXIT
+            for attempt in {1..20}; do
+              if curl -fsS --max-time 5 "http://127.0.0.1:$port/$bundle.html" -o "$RUNNER_TEMP/page.html" &&
+                 curl -fsS --max-time 5 "http://127.0.0.1:$port/dist/$bundle.js" -o "$RUNNER_TEMP/bundle.js" &&
+                 grep -q 'webpack-dev-server' "$RUNNER_TEMP/bundle.js"; then
+                exit 0
+              fi
+              kill -0 "$server" 2>/dev/null || break
+              sleep 1
+            done
+            cat "$RUNNER_TEMP/dev-server.log" >&2
+            exit 1
+          )
+          check_server start wyraz 8080
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: browser-bundles
